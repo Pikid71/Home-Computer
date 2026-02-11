@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>OpenRouter AI Chat</title>
+
+<!-- MARKDOWN PARSER -->
+<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+
+<style>
+  * { box-sizing: border-box; }
+
+  body {
+    font-family: system-ui, sans-serif;
+    background: #020617;
+    color: #e5e7eb;
+    display: flex;
+    justify-content: center;
+    min-height: 100vh;
+    margin: 0;
+  }
+
+  .app {
+    display: flex;
+    background: #020617;
+    border-radius: 14px;
+    box-shadow: 0 0 40px rgba(0,0,0,.6);
+    overflow: hidden;
+    height: 90vh;
+    max-height: 900px;
+  }
+
+  .chat {
+    width: 420px;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .messages {
+    flex: 1;
+    overflow-y: auto;
+    padding-right: 6px;
+    scroll-behavior: smooth;
+  }
+
+  .msg {
+    margin: 10px 0;
+    padding: 10px 12px;
+    border-radius: 10px;
+    max-width: 85%;
+    line-height: 1.5;
+    animation: fadeIn .2s ease;
+    white-space: normal;
+  }
+
+  .msg code {
+    background: #020617;
+    padding: 2px 6px;
+    border-radius: 6px;
+    font-family: monospace;
+  }
+
+  .msg pre {
+    background: #020617;
+    padding: 10px;
+    border-radius: 8px;
+    overflow-x: auto;
+  }
+
+  .user {
+    background: #2563eb;
+    align-self: flex-end;
+  }
+
+  .ai {
+    background: #334155;
+    align-self: flex-start;
+  }
+
+  .input-row {
+    display: flex;
+    gap: 8px;
+    margin-top: 10px;
+  }
+
+  input {
+    flex: 1;
+    padding: 12px;
+    border-radius: 10px;
+    border: none;
+    background: #020617;
+    color: #e5e7eb;
+    outline: none;
+  }
+
+  button {
+    padding: 12px 16px;
+    border-radius: 10px;
+    border: none;
+    background: #22c55e;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  button:hover {
+    background: #16a34a;
+  }
+
+  .sidebar {
+    width: 220px;
+    padding: 16px;
+    border-left: 1px solid #020617;
+  }
+
+  @keyframes fadeIn {
+    from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  iframe{
+    width: 1200px;
+    height: 800px;
+  } 
+</style>
+</head>
+
+<body>
+<button onclick="clearcookie()">Clear Chat</button>
+<div class="app">
+  <div class="chat">
+    <div class="messages" id="messages"></div>
+
+    <div class="input-row">
+      <input id="input" placeholder="Type a message..." />
+      <button onclick="send()">Send</button>
+    </div>
+  </div>
+
+  <div class="sidebar">
+    <h3>Model</h3>
+    <div>GPT-4o Mini</div>
+  </div>
+</div>
+<div class="iframes">
+  <iframe src="https://edu-links28.vapor.my.cdn.cloudflare.net"></iframe>
+</div>
+
+<script>
+  const API_KEY = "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";
+  const MODEL = "openai/gpt-4o-mini";
+
+  const messagesDiv = document.getElementById("messages");
+  const input = document.getElementById("input");
+
+  /* ---------------- COOKIE HELPERS ---------------- */
+
+  function setCookie(name, value, days = 7) {
+    const expires = new Date(Date.now() + days * 864e5).toUTCString();
+    document.cookie = name + "=" + encodeURIComponent(value) +
+      "; expires=" + expires + "; path=/";
+  }
+
+  function getCookie(name) {
+    return document.cookie
+      .split("; ")
+      .find(row => row.startsWith(name + "="))
+      ?.split("=")[1];
+  }
+  /* ----------------Clear Cookie--------------- */
+  function clearcookie() {
+    var cookies = document.cookie.split(';');
+    for (var i = 0; i < cookies.length; i++) {
+        var cookie = cookies[i];
+        var name = cookie.split('=')[0].trim();
+        // Set the 'expires' attribute to a past date (e.g., Jan 1, 1970)
+        document.cookie = name + '=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/';
+    }
+    alert("Refresh or Ctrl + R to remove chat history.")
+  }
+
+
+  /* ---------------- LOAD CHAT ---------------- */
+
+  const saved = getCookie("chatHistory");
+
+  const chatHistory = saved
+    ? JSON.parse(decodeURIComponent(saved))
+    : [{ role: "system", content: "You are a helpful AI assistant." }];
+
+  function addMessage(text, cls, markdown = false) {
+    const div = document.createElement("div");
+    div.className = "msg " + cls;
+
+    div.innerHTML = markdown
+      ? marked.parse(text)
+      : text.replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+    messagesDiv.appendChild(div);
+    messagesDiv.scrollTop = messagesDiv.scrollHeight;
+    return div;
+  }
+
+  /* Render saved messages */
+  chatHistory.forEach(msg => {
+    if (msg.role === "user") addMessage(msg.content, "user");
+    if (msg.role === "assistant") addMessage(msg.content, "ai", true);
+  });
+
+  /* ---------------- SEND MESSAGE ---------------- */
+
+  async function send() {
+    const userText = input.value.trim();
+    if (!userText) return;
+
+    input.value = "";
+    addMessage(userText, "user");
+
+    chatHistory.push({ role: "user", content: userText });
+    setCookie("chatHistory", JSON.stringify(chatHistory));
+
+    const thinking = addMessage("Thinking...", "ai");
+
+    try {
+      const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          "Authorization": "Bearer " + API_KEY,
+          "Content-Type": "application/json",
+          "HTTP-Referer": location.origin,
+          "X-Title": "OpenRouter Chat"
+        },
+        body: JSON.stringify({
+          model: MODEL,
+          messages: chatHistory
+        })
+      });
+
+      const data = await response.json();
+      thinking.remove();
+
+      if (!response.ok) {
+        addMessage("❌ " + (data.error?.message || "API error"), "ai");
+        return;
+      }
+
+      const msg = data.choices?.[0]?.message?.content;
+      const aiText = Array.isArray(msg)
+        ? msg.map(p => p.text || "").join("")
+        : msg || "[No response]";
+
+      addMessage(aiText, "ai", true);
+
+      chatHistory.push({ role: "assistant", content: aiText });
+      setCookie("chatHistory", JSON.stringify(chatHistory));
+
+    } catch (err) {
+      thinking.remove();
+      addMessage("❌ Network error", "ai");
+      console.error(err);
+    }
+  }
+
+  input.addEventListener("keydown", e => {
+    if (e.key === "Enter") send();
+  });
+</script>
+
+</body>
+</html>
